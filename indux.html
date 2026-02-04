@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🌍 World Draw | Mapa Interactivo</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            background-color: #1d3557; 
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .container {
+            width: 98vw;
+            height: 98vh;
+            background: white;
+            box-shadow: 0 0 30px rgba(0, 0, 0, 0.5);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        .page {
+            display: none; 
+            width: 100%;
+            height: 100%;
+            position: relative;
+        }
+        .page.active {
+            display: flex;
+        }
+
+        #home-page {
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            text-align: center;
+            background-color: #f1faee;
+        }
+        #home-page h1 {
+            color: #1d3557;
+            font-size: 3rem;
+            margin-bottom: 20px;
+        }
+        #play-button {
+            padding: 18px 40px;
+            font-size: 1.8rem;
+            background-color: #e63946;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: background-color 0.3s, transform 0.1s;
+        }
+        #play-button:hover {
+            background-color: #c72c38;
+            transform: scale(1.05);
+        }
+
+        #game-page {
+            display: grid;
+            grid-template-areas: "map controls";
+            grid-template-columns: 1fr 280px; 
+            align-items: stretch;
+        }
+
+        #map-area {
+            grid-area: map;
+            height: 100%;
+            width: 100%;
+            position: relative;
+        }
+
+        #mapid {
+            height: 100%;
+            width: 100%;
+            z-index: 1; 
+        }
+
+        #drawing-controls {
+            grid-area: controls;
+            background-color: #457b9d;
+            padding: 20px;
+            color: white;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            box-shadow: -5px 0 10px rgba(0, 0, 0, 0.2);
+            overflow-y: auto;
+        }
+        .control-group {
+            padding: 15px;
+            border: 1px solid #a8dadc;
+            border-radius: 8px;
+            background-color: #1d3557;
+        }
+        .control-group h3 {
+            margin-top: 0;
+            color: #a8dadc;
+            font-size: 1.2rem;
+            border-bottom: 2px solid #a8dadc;
+            padding-bottom: 5px;
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        input[type="range"] {
+            width: 100%;
+            margin-bottom: 15px;
+        }
+        input[type="color"] {
+            height: 40px;
+            border: none;
+            padding: 0;
+            cursor: pointer;
+        }
+        .action-button {
+            padding: 12px;
+            font-size: 1rem;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: opacity 0.2s;
+            margin-top: 5px;
+            width: 100%;
+        }
+        .action-button:hover {
+            opacity: 0.9;
+        }
+        #btn-draw { background-color: #4CAF50; }
+        #btn-erase { background-color: #e63946; }
+        #btn-move { background-color: #f4a261; } 
+        #btn-clear { background-color: #1d3557; border: 1px solid #a8dadc;} 
+
+        #drawing-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1000; 
+            cursor: default;
+            width: 100%; 
+            height: 100%;
+            pointer-events: none; 
+        }
+        #drawing-canvas.active-drawing {
+            pointer-events: auto;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <section id="home-page" class="page active">
+            <h1>Bienvenido a World Draw 🌍🖌️</h1>
+            <p style="font-size: 1.2rem; color: #457b9d;">Dibuja libremente sobre el mapa mundial.</p>
+            <button id="play-button" onclick="showPage('game-page')">Jugar Ahora</button>
+        </section>
+
+        <section id="game-page" class="page">
+            <div id="map-area">
+                <div id="mapid"></div>
+                <canvas id="drawing-canvas"></canvas> 
+            </div>
+            
+            <aside id="drawing-controls">
+                <h2>Herramientas 🛠️</h2>
+                <div class="control-group">
+                    <h3>🔄 Navegación</h3>
+                    <button id="btn-move" class="action-button" onclick="setMode('move')">Mover Mapa</button>
+                </div>
+
+                <div class="control-group">
+                    <h3>🖌️ Pincel</h3>
+                    <input type="color" id="color-picker" value="#e63946">
+                    <label>Grosor: <span id="brush-size-value">5</span>px</label>
+                    <input type="range" id="brush-size" min="1" max="50" value="5">
+                    <button id="btn-draw" class="action-button" onclick="setMode('draw')">Pincel</button>
+                </div>
+                
+                <div class="control-group">
+                    <h3>🧹 Borrador</h3>
+                    <label>Grosor: <span id="eraser-size-value">10</span>px</label>
+                    <input type="range" id="eraser-size" min="1" max="100" value="10">
+                    <button id="btn-erase" class="action-button" onclick="setMode('erase')">Borrador</button>
+                </div>
+                
+                <button id="btn-clear" class="action-button" onclick="clearCanvas()">Limpiar Todo</button>
+                <p id="save-status" style="color: #a8dadc; font-size: 0.9em; text-align: center;">Listo</p>
+            </aside>
+        </section>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('drawing-canvas');
+        const ctx = canvas.getContext('2d');
+        const saveStatus = document.getElementById('save-status'); 
+        
+        let isDrawing = false;
+        let brushColor = document.getElementById('color-picker').value;
+        let brushSize = 5;
+        let currentMode = 'move'; 
+        let mymap = null; 
+        let currentOverlay = null; 
+        let lastKnownBounds = null;
+
+        function initializeMap() {
+            if (mymap) return;
+
+            mymap = L.map('mapid').setView([0, 0], 2); 
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(mymap);
+
+            mymap.on('movestart zoomstart', () => {
+                // Al mover el mapa, si estábamos dibujando, guardamos y limpiamos el canvas
+                // para que el dibujo se mueva CON el mapa (vía ImageOverlay)
+                if (currentOverlay) currentOverlay.getElement().style.opacity = "1";
+            });
+        }
+        
+        function setupCanvas() {
+            const rect = document.getElementById('mapid').getBoundingClientRect();
+            canvas.width = rect.width;
+            canvas.height = rect.height;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+        }
+
+        // --- LÓGICA DE DIBUJO CORREGIDA ---
+
+        function startDrawing(e) {
+            if (currentMode === 'move') return;
+            isDrawing = true;
+            
+            const rect = canvas.getBoundingClientRect();
+            const x = (e.clientX || e.touches[0].clientX) - rect.left;
+            const y = (e.clientY || e.touches[0].clientY) - rect.top;
+
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            
+            // Si hay un dibujo previo en el mapa, lo ocultamos temporalmente para no duplicar
+            if (currentOverlay) currentOverlay.getElement().style.opacity = "0";
+        }
+
+        function draw(e) {
+            if (!isDrawing || currentMode === 'move') return;
+            e.preventDefault();
+
+            const rect = canvas.getBoundingClientRect();
+            const x = (e.clientX || e.touches[0].clientX) - rect.left;
+            const y = (e.clientY || e.touches[0].clientY) - rect.top;
+
+            if (currentMode === 'draw') {
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.strokeStyle = brushColor;
+                ctx.lineWidth = brushSize;
+            } else {
+                ctx.globalCompositeOperation = 'destination-out';
+                ctx.lineWidth = document.getElementById('eraser-size').value;
+            }
+
+            ctx.lineTo(x, y);
+            ctx.stroke();
+        }
+
+        function stopDrawing() {
+            if (!isDrawing) return;
+            isDrawing = false;
+            saveDrawing(); // Sincroniza el dibujo con el mapa de Leaflet
+        }
+
+        function saveDrawing() {
+            if (!mymap) return;
+            
+            const dataURL = canvas.toDataURL();
+            const bounds = mymap.getBounds();
+            
+            if (currentOverlay) {
+                currentOverlay.setUrl(dataURL);
+                currentOverlay.setBounds(bounds);
+                currentOverlay.getElement().style.opacity = "1";
+            } else {
+                currentOverlay = L.imageOverlay(dataURL, bounds, { opacity: 1 }).addTo(mymap);
+            }
+            
+            lastKnownBounds = bounds;
+            localStorage.setItem('worldDrawProgress', JSON.stringify({
+                drawing: dataURL,
+                bounds: { southWest: bounds.getSouthWest(), northEast: bounds.getNorthEast() }
+            }));
+            saveStatus.textContent = "Guardado automático: OK";
+        }
+
+        function loadDrawing() {
+            const saved = localStorage.getItem('worldDrawProgress');
+            if (saved) {
+                const data = JSON.parse(saved);
+                const b = data.bounds;
+                const bounds = L.latLngBounds([b.southWest.lat, b.southWest.lng], [b.northEast.lat, b.northEast.lng]);
+                currentOverlay = L.imageOverlay(data.drawing, bounds).addTo(mymap);
+            }
+        }
+
+        function setMode(mode) {
+            currentMode = mode;
+            canvas.className = (mode === 'move') ? '' : 'active-drawing';
+            
+            if (mode === 'move') {
+                mymap.dragging.enable();
+                mymap.scrollWheelZoom.enable();
+                ctx.clearRect(0, 0, canvas.width, canvas.height); // Limpiamos canvas para ver el mapa
+            } else {
+                mymap.dragging.disable();
+                mymap.scrollWheelZoom.disable();
+                // Si entramos en modo dibujo, cargamos lo que hay en el mapa al canvas
+                prepareCanvasWithExistingDrawing();
+            }
+        }
+
+        function prepareCanvasWithExistingDrawing() {
+            if (currentOverlay) {
+                const img = new Image();
+                img.src = currentOverlay.getUrl();
+                img.onload = () => {
+                    const bounds = currentOverlay.getBounds();
+                    const nw = mymap.latLngToContainerPoint(bounds.getNorthWest());
+                    const se = mymap.latLngToContainerPoint(bounds.getSouthEast());
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    ctx.drawImage(img, nw.x, nw.y, se.x - nw.x, se.y - nw.y);
+                    currentOverlay.getElement().style.opacity = "0";
+                };
+            }
+        }
+
+        function clearCanvas() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            if (currentOverlay) mymap.removeLayer(currentOverlay);
+            currentOverlay = null;
+            localStorage.removeItem('worldDrawProgress');
+        }
+
+        function showPage(pageId) {
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            document.getElementById(pageId).classList.add('active');
+            if (pageId === 'game-page') {
+                initializeMap();
+                setupCanvas();
+                loadDrawing();
+                setMode('move');
+            }
+        }
+
+        // Eventos
+        canvas.addEventListener('mousedown', startDrawing);
+        window.addEventListener('mouseup', stopDrawing);
+        canvas.addEventListener('mousemove', draw);
+        canvas.addEventListener('touchstart', startDrawing);
+        canvas.addEventListener('touchend', stopDrawing);
+        canvas.addEventListener('touchmove', draw);
+
+        document.getElementById('color-picker').oninput = (e) => brushColor = e.target.value;
+        document.getElementById('brush-size').oninput = (e) => {
+            brushSize = e.target.value;
+            document.getElementById('brush-size-value').textContent = brushSize;
+        };
+        document.getElementById('eraser-size').oninput = (e) => {
+            document.getElementById('eraser-size-value').textContent = e.target.value;
+        };
+    </script>
+</body>
+</html>
